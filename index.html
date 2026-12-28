@@ -1,0 +1,203 @@
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON CITY</title>
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; background:#080b18; }
+#info {
+ position:fixed; top:15px; left:15px; color:white;
+ background:#0009; padding:14px; border-radius:10px;
+ line-height:1.7; z-index:2;
+}
+#title {
+ position:fixed; top:15px; right:20px; color:#00eaff;
+ font-size:25px; font-weight:bold; text-shadow:0 0 15px #00eaff;
+}
+</style>
+</head>
+<body>
+<div id="info">
+<b>КЕРУВАННЯ</b><br>
+W A S D — рух<br>
+SHIFT — біг<br>
+SPACE — стрибок<br>
+E — сісти / вийти з авто<br>
+Мишка — камера
+</div>
+<div id="title">NEON CITY</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080b18);
+scene.fog = new THREE.Fog(0x080b18, 25, 120);
+
+const camera = new THREE.PerspectiveCamera(
+ 70, innerWidth/innerHeight, 0.1, 300
+);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9bbcff,0x252030,2));
+const sun = new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(20,40,20);
+scene.add(sun);
+
+function box(x,y,z,sx,sy,sz,color) {
+ const mesh = new THREE.Mesh(
+  new THREE.BoxGeometry(sx,sy,sz),
+  new THREE.MeshStandardMaterial({color})
+ );
+ mesh.position.set(x,y,z);
+ scene.add(mesh);
+ return mesh;
+}
+
+// Земля і дороги
+box(0,-0.6,0,180,1,180,0x20252e);
+for(let i=-80;i<=80;i+=20){
+ box(i,0.01,0,8,0.05,180,0x343941);
+ box(0,0.02,i,180,0.05,8,0x343941);
+}
+
+// Місто
+for(let x=-70;x<=70;x+=20){
+ for(let z=-70;z<=70;z+=20){
+  if(Math.abs(x)<15 && Math.abs(z)<15) continue;
+  let h=8+Math.random()*25;
+  let b=box(x,h/2,z,10,h,10,
+   [0x293c58,0x34304e,0x254b55][Math.floor(Math.random()*3)]);
+  // Вікна
+  for(let yy=3;yy<h-1;yy+=3){
+   for(let xx=-3;xx<=3;xx+=3){
+    const w=box(x+xx,yy,z+5.06,1,1.3,0.08,0x20c9ff);
+   }
+  }
+ }
+}
+
+// Персонаж
+const player = new THREE.Group();
+const body = new THREE.Mesh(
+ new THREE.CapsuleGeometry(0.5,1,4,8),
+ new THREE.MeshStandardMaterial({color:0x00d9ff})
+);
+body.position.y=1;
+player.add(body);
+const head = new THREE.Mesh(
+ new THREE.SphereGeometry(0.35,16,16),
+ new THREE.MeshStandardMaterial({color:0xffc69b})
+);
+head.position.y=2;
+player.add(head);
+scene.add(player);
+
+// Машина
+const car = new THREE.Group();
+const carBody = new THREE.Mesh(
+ new THREE.BoxGeometry(2.5,0.8,4.5),
+ new THREE.MeshStandardMaterial({color:0xe92742,metalness:0.4,roughness:0.3})
+);
+carBody.position.y=0.8;
+car.add(carBody);
+const roof = new THREE.Mesh(
+ new THREE.BoxGeometry(1.8,0.8,2),
+ new THREE.MeshStandardMaterial({color:0x252c40})
+);
+roof.position.set(0,1.5,-0.2);
+car.add(roof);
+for(const x of [-1,1]){
+ for(const z of [-1.5,1.5]){
+  const wheel = new THREE.Mesh(
+   new THREE.CylinderGeometry(0.45,0.45,0.35,16),
+   new THREE.MeshStandardMaterial({color:0x111111})
+  );
+  wheel.rotation.z=Math.PI/2;
+  wheel.position.set(x,0.45,z);
+  car.add(wheel);
+ }
+}
+car.position.set(5,0,5);
+scene.add(car);
+
+let keys={};
+let driving=false;
+let velocityY=0;
+let yaw=0;
+let pitch=0.25;
+
+addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(e.code==='KeyE'){
+  driving=!driving;
+  if(driving) player.visible=false;
+  else {
+   player.visible=true;
+   player.position.copy(car.position);
+   player.position.x+=3;
+  }
+ }
+ if(e.code==='Space' && !driving && player.position.y<=0.01)
+  velocityY=0.22;
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+let dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('mousedown',e=>{
+ dragging=true;lastX=e.clientX;lastY=e.clientY;
+});
+addEventListener('mouseup',()=>dragging=false);
+addEventListener('mousemove',e=>{
+ if(!dragging)return;
+ yaw-=(e.clientX-lastX)*0.005;
+ pitch=Math.max(-0.2,Math.min(0.9,
+ pitch+(e.clientY-lastY)*0.003));
+ lastX=e.clientX;lastY=e.clientY;
+});
+
+function animate(){
+ requestAnimationFrame(animate);
+ const target=driving?car:player;
+ const speed=keys.ShiftLeft?0.35:0.17;
+
+ if(driving){
+  if(keys.KeyW) car.position.z-=Math.cos(yaw)*0.45;
+  if(keys.KeyS) car.position.z+=Math.cos(yaw)*0.45;
+  if(keys.KeyA) car.rotation.y+=0.04;
+  if(keys.KeyD) car.rotation.y-=0.04;
+  if(keys.KeyW||keys.KeyS) car.position.x-=Math.sin(yaw)*0.45;
+ }else{
+  if(keys.KeyW) {player.position.x-=Math.sin(yaw)*speed;player.position.z-=Math.cos(yaw)*speed;}
+  if(keys.KeyS) {player.position.x+=Math.sin(yaw)*speed;player.position.z+=Math.cos(yaw)*speed;}
+  if(keys.KeyA) {player.position.x-=Math.cos(yaw)*speed;player.position.z+=Math.sin(yaw)*speed;}
+  if(keys.KeyD) {player.position.x+=Math.cos(yaw)*speed;player.position.z-=Math.sin(yaw)*speed;}
+  velocityY-=0.012;
+  player.position.y=Math.max(0,player.position.y+velocityY);
+  if(player.position.y===0) velocityY=0;
+ }
+
+ const distance=driving?10:8;
+ const camX=target.position.x+Math.sin(yaw)*distance;
+ const camZ=target.position.z+Math.cos(yaw)*distance;
+ camera.position.set(camX,target.position.y+4+pitch*3,camZ);
+ camera.lookAt(target.position.x,target.position.y+1,target.position.z);
+
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
